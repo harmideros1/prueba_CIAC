@@ -1,0 +1,75 @@
+{
+  "expo": {
+    "name": "Ryvo",
+    "slug": "ryvo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1A1A2E"
+    },
+    "updates": {
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/ryvo"
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.ryvo.mobile",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Ryvo necesita tu ubicación para conectarte con conductores cercanos.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Ryvo necesita tu ubicación en segundo plano para actualizar tu posición durante viajes activos.",
+        "NSCameraUsageDescription": "Ryvo necesita la cámara para el reconocimiento facial y documentos.",
+        "NSPhotoLibraryUsageDescription": "Ryvo necesita acceso a tu galería para subir documentos."
+      },
+      "config": {
+        "googleMapsApiKey": "$(GOOGLE_MAPS_IOS_API_KEY)"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1A1A2E"
+      },
+      "package": "app.ryvo.mobile",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED"
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": "$(GOOGLE_MAPS_ANDROID_API_KEY)"
+        }
+      }
+    },
+    "plugins": [
+      ["expo-location", {
+        "locationAlwaysAndWhenInUsePermission": "Ryvo necesita tu ubicación para funcionar correctamente."
+      }],
+      "expo-secure-store",
+      "expo-camera",
+      ["expo-notifications", {
+        "icon": "./assets/notification-icon.png",
+        "color": "#1A1A2E",
+        "sounds": ["./assets/notification.wav"]
+      }],
+      "@stripe/stripe-react-native"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ryvo-project-id"
+      }
+    }
+  }
+}
