@@ -1,0 +1,121 @@
+version: '3.9'
+
+services:
+  # ---- API Backend ----
+  backend:
+    build:
+      context: ./packages/backend
+      dockerfile: Dockerfile
+      target: production
+    container_name: ryvo-backend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ryvo-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ---- Admin Dashboard ----
+  dashboard:
+    build:
+      context: ./packages/dashboard
+      dockerfile: Dockerfile
+    container_name: ryvo-dashboard
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    networks:
+      - ryvo-network
+
+  # ---- PostgreSQL + PostGIS ----
+  postgres:
+    image: postgis/postgis:15-3.4
+    container_name: ryvo-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${DB_USER:-ryvo}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ryvo_password}
+      POSTGRES_DB: ${DB_NAME:-ryvo_db}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - ryvo-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-ryvo} -d ${DB_NAME:-ryvo_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---- Redis ----
+  redis:
+    image: redis:7.2-alpine
+    container_name: ryvo-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    networks:
+      - ryvo-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---- OSRM (Self-hosted routing engine) ----
+  osrm:
+    image: osrm/osrm-backend:v5.27.1
+    container_name: ryvo-osrm
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - osrm_data:/data
+    command: osrm-routed --algorithm mld /data/map.osrm
+    networks:
+      - ryvo-network
+
+  # ---- Nginx (Reverse Proxy) ----
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: ryvo-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infrastructure/docker/nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./infrastructure/docker/nginx/ssl:/etc/nginx/ssl
+    depends_on:
+      - backend
+      - dashboard
+    networks:
+      - ryvo-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  osrm_data:
+
+networks:
+  ryvo-network:
+    driver: bridge

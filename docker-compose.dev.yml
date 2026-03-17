@@ -1,0 +1,53 @@
+version: '3.9'
+
+# Development override - starts only infrastructure services
+# Run backend and dashboard locally for hot reload
+
+services:
+  postgres:
+    image: postgis/postgis:15-3.4
+    container_name: ryvo-postgres-dev
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ryvo
+      POSTGRES_PASSWORD: ryvo_password
+      POSTGRES_DB: ryvo_db
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ryvo -d ryvo_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: ryvo-redis-dev
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_dev_data:/data
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: ryvo-mailhog
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # Web UI
+
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: ryvo-redis-commander
+    ports:
+      - "8081:8081"
+    environment:
+      REDIS_HOSTS: local:redis:6379
+    depends_on:
+      - redis
+
+volumes:
+  postgres_dev_data:
+  redis_dev_data:

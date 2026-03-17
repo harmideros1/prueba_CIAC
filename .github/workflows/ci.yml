@@ -1,0 +1,198 @@
+name: Ryvo CI
+
+on:
+  push:
+    branches: [main, develop, 'claude/**']
+  pull_request:
+    branches: [main, develop]
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  # ============================================================
+  # BACKEND - Test & Build
+  # ============================================================
+  backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgis/postgis:15-3.4
+        env:
+          POSTGRES_USER: ryvo
+          POSTGRES_PASSWORD: ryvo_password
+          POSTGRES_DB: ryvo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --workspace=packages/backend --workspace=packages/shared
+
+      - name: Build shared package
+        run: npm run build --workspace=packages/shared
+
+      - name: Lint
+        run: npm run lint --workspace=packages/backend
+
+      - name: Run unit tests
+        working-directory: packages/backend
+        env:
+          NODE_ENV: test
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: ryvo
+          DB_PASSWORD: ryvo_password
+          DB_NAME: ryvo_test
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+          JWT_SECRET: test-jwt-secret-minimum-64-chars-for-security-compliance-xxxxxx
+          JWT_EXPIRES_IN: 15m
+          JWT_REFRESH_SECRET: test-refresh-secret-minimum-64-chars-for-security-compliance-xx
+          STRIPE_SECRET_KEY: sk_test_placeholder
+          AWS_ACCESS_KEY_ID: test
+          AWS_SECRET_ACCESS_KEY: test
+          AWS_REGION: us-east-1
+          AWS_S3_BUCKET: test-bucket
+        run: npm test -- --coverage --ci --forceExit
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          directory: packages/backend/coverage
+          flags: backend
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+      - name: Build
+        run: npm run build --workspace=packages/backend
+
+  # ============================================================
+  # SHARED - Type Check & Build
+  # ============================================================
+  shared:
+    name: Shared Package Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci --workspace=packages/shared
+      - run: npm run build --workspace=packages/shared
+
+  # ============================================================
+  # DASHBOARD - Test & Build
+  # ============================================================
+  dashboard:
+    name: Dashboard Tests & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --workspace=packages/dashboard --workspace=packages/shared
+
+      - name: Build shared
+        run: npm run build --workspace=packages/shared
+
+      - name: Lint
+        run: npm run lint --workspace=packages/dashboard
+
+      - name: Test
+        run: npm test --workspace=packages/dashboard
+
+      - name: Build
+        run: npm run build --workspace=packages/dashboard
+        env:
+          VITE_API_URL: https://api.ryvo.app
+          VITE_MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+          VITE_SOCKET_URL: https://api.ryvo.app
+
+  # ============================================================
+  # SECURITY SCAN
+  # ============================================================
+  security:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Audit backend dependencies
+        run: npm audit --audit-level=high --workspace=packages/backend
+        continue-on-error: true
+
+      - name: Audit dashboard dependencies
+        run: npm audit --audit-level=high --workspace=packages/dashboard
+        continue-on-error: true
+
+      - name: Run CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          languages: javascript, typescript
+
+  # ============================================================
+  # ALL CHECKS PASSED
+  # ============================================================
+  all-checks:
+    name: All Checks Passed
+    runs-on: ubuntu-latest
+    needs: [backend, shared, dashboard, security]
+    if: always()
+    steps:
+      - name: Check if all jobs passed
+        run: |
+          if [[ "${{ needs.backend.result }}" != "success" ]]; then
+            echo "Backend tests failed!"
+            exit 1
+          fi
+          if [[ "${{ needs.shared.result }}" != "success" ]]; then
+            echo "Shared build failed!"
+            exit 1
+          fi
+          if [[ "${{ needs.dashboard.result }}" != "success" ]]; then
+            echo "Dashboard tests failed!"
+            exit 1
+          fi
+          echo "All checks passed!"
