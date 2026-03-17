@@ -1,0 +1,16 @@
+{
+  "name": "@ryvo/shared",
+  "version": "1.0.0",
+  "description": "Shared TypeScript types, constants and utilities for Ryvo platform",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}
